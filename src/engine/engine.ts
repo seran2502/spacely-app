@@ -44,7 +44,7 @@ const X=DATA.X,CAT=X.cat,money=n=>'₹'+n.toLocaleString('en-IN'),sz=n=>n.toLoca
 const REC0=()=>[{t:'Storage in Red Hills',f:{type:'Storage',place:'Red Hills'}},{t:'Office in Taramani',f:{type:'Office',place:'Taramani'}}];
 const F0=()=>({type:'',place:'',area:0,cap:0,min:0,max:0,now:0,date:'',dur:0,must:[]});
 // v27: minimum rental period per listing (months), and date helpers for move-in filtering
-const MINDUR={A:3,G:11,R:1,O:12,T:6,V:3,P:1,M:1};Object.entries(MINDUR).forEach(([k,v])=>{if(X.cat[k])X.cat[k].dur=v});
+const MINDUR={A:1,G:3,R:1,O:6,T:3,V:1,P:1,M:1};Object.entries(MINDUR).forEach(([k,v])=>{if(X.cat[k])X.cat[k].dur=v});
 const MON={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11},MN=Object.keys(MON);
 const dOf=w=>{if(w=='now')return 0;const m=w.match(/(\d+) (\w{3}) (\d{4})/);return m?new Date(+m[3],MON[m[2]],+m[1]).getTime():0};
 const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
@@ -120,10 +120,48 @@ const filterSheet=(mod,all,btn)=>{D={...F0(),...F,must:[...F.must]};const body=N
  const di=inp('date');di.min=isoD(today());di.addEventListener('change',()=>{const v=di.value;D.date=v&&fromIso(v)>=today()?v:'';if(v&&!D.date){di.value='';say('Pick today or a later date.')}up()});
  const fill=()=>{Object.entries(map).forEach(([r,k])=>fmtN(r,D[k]));di.value=D.date||'';up()};
  tap(btn('Reset'),()=>{D=F0();fill();say('Filters reset.')});tap(b,()=>{if(!chk())return say('Fix the highlighted filters first.');const f={...D};if(f.now!=2)f.date='';search(f)});fill()};
+// v27 listing facts shown on Space details. Sample data: deposit in months of rent, other charges, price type,
+// days since the partner last confirmed availability, and which checks Spacely has actually done.
+const REPORTED=new Set();
+const ROLE={Arjun:'Broker',Meena:'Owner',Ravi:'Property manager',Suresh:'Owner',Latha:'Broker'};
+const LX={A:{dep:3,ex:'Maintenance ₹1,500 a month. Electricity billed on meter reading.',neg:1,conf:2,ck:[1,1,0,0]},
+ G:{dep:6,ex:'Maintenance ₹3,000 a month. Electricity billed on meter reading.',neg:0,conf:5,ck:[1,1,1,0]},
+ R:{dep:2,ex:'Electricity billed on meter reading.',neg:1,conf:1,ck:[1,0,0,0]},
+ O:{dep:6,ex:'Maintenance ₹5,000 and water ₹1,000 a month. Electricity billed on meter reading.',neg:1,conf:9,ck:[1,1,1,1]},
+ T:{dep:6,ex:'Maintenance ₹4,000 a month, includes housekeeping.',neg:0,conf:3,ck:[1,1,0,0]},
+ V:{dep:2,ex:'None. Rent includes electricity and internet.',neg:0,conf:4,ck:[1,0,0,0]},
+ P:{dep:1,ex:'None.',neg:1,conf:12,ck:[1,0,0,0]},
+ M:{dep:1,ex:'Electricity billed on meter reading.',neg:1,conf:2,ck:[1,1,0,0]}};
+const CHECKS=['Phone and email','Business (GST)','Property papers','Site visit'];
+const ago=n=>n==0?'today':n==1?'yesterday':n+' days ago',dayStr=n=>{const d=today();d.setDate(d.getDate()-n);return d.getDate()+' '+MN[d.getMonth()]+' '+d.getFullYear()};
+const factRow=(l,v,sub,last)=>`<div class="r sb" style="gap:16px;padding:14px 0;align-items:flex-start${last?'':';border-bottom:1px solid #EDE6DE'}"><span class="m" style="flex:none">${l}</span><div class="c" style="text-align:right;align-items:flex-end;gap:2px"><b style="font-family:'DM Sans';font-size:16px;line-height:22px;font-weight:600">${v}</b>${sub?`<span class="sm" style="font-size:14px;line-height:18px">${sub}</span>`:''}</div></div>`;
+const detailsV27=(s,k)=>{const c=CAT[k],x=LX[k];if(!c||!x)return;const role=ROLE[c.f]||'Partner',per=Math.round(c.r/c.v*10)/10;
+ [...s.querySelectorAll('.sm')].filter(e=>/^Broker · /.test(norm(e.textContent))).forEach(e=>e.textContent=role+' · replies in about 3 hours');
+ const cl=[...s.querySelectorAll('span.r')].find(e=>norm(e.textContent)=='Phone and email checked');
+ if(cl){const box=cl.parentElement,g=cl.querySelector('svg').outerHTML,nb=[...box.children].find(e=>/not checked/.test(e.textContent))?.querySelector('svg')?.outerHTML||'';
+  box.dataset.name='Verification checks';box.style.gap='10px';
+  box.innerHTML='<b style="font-family:\'DM Sans\';font-size:16px;font-weight:600">What Spacely has checked</b>'+CHECKS.map((t,i)=>`<span class="r${x.ck[i]?'':' m'}" style="gap:8px;font-size:16px;line-height:22px">${x.ck[i]?g:nb}<span>${t}${x.ck[i]?'':' · not checked'}</span></span>`).join('')+'<span class="sm" style="font-size:14px;line-height:18px">We only list checks we have done. A check is not a guarantee, so visit before you agree to rent.</span>'}
+ const h=[...s.querySelectorAll('h2')].find(e=>norm(e.textContent)=='See the size');const sec=h&&h.closest('.c[style*="gap:12px"]');if(!sec)return;
+ const conf=x.conf<=7?`Availability confirmed by ${c.f} ${ago(x.conf)}, on ${dayStr(x.conf)}.`:`Last confirmed ${ago(x.conf)}, on ${dayStr(x.conf)}. Ask ${c.f} to confirm before you visit.`;
+ const w=document.createElement('div');w.className='c';w.dataset.name='Rent and charges';w.style.gap='12px';
+ w.innerHTML='<div class="r sb"><h2>Rent and charges</h2>'+(x.neg?'<span class="bd" style="background:#EFF9ED;border-color:#B9DDB4;color:#256B2A">Negotiable</span>':'<span class="bd" style="background:#F3EFE9;border-color:#DAD1C6;color:#5F5C57">Fixed price</span>')+'</div>'
+  +'<div class="cd c" style="padding:0 16px">'+factRow('Monthly rent',money(c.r),'₹'+per.toLocaleString('en-IN')+' per sq. ft.')+factRow('Security deposit',money(c.r*x.dep),x.dep+(x.dep==1?' month':' months')+'’ rent, refundable')
+  +`<div class="c" style="gap:4px;padding:14px 0;border-bottom:1px solid #EDE6DE"><span class="m">Other charges</span><span style="font-size:16px;line-height:22px">${x.ex}</span></div>`+factRow('Minimum rental',(c.dur||1)+((c.dur||1)==1?' month':' months'),'')+factRow('Space',sz(c.v)+' free',(t=>t?norm(t.textContent)+' sq. ft. in total':'')([...s.querySelectorAll('.sm')].find(e=>/^of [\d,]+$/.test(norm(e.textContent)))),1)+'</div>'
+  +`<div class="r" data-name="Availability" style="gap:10px;padding:12px 14px;border-radius:18px;align-items:flex-start;background:${x.conf<=7?'#EFF9ED':'#FFF6E3'};border:1px solid ${x.conf<=7?'#B9DDB4':'#F0CF8E'};color:${x.conf<=7?'#256B2A':'#8A5200'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:1px"><path d="M21 10H3m13-8v4M8 2v4m1 10 2 2 4-4M7.8 22h8.4c1.68 0 2.52 0 3.162-.327a3 3 0 0 0 1.311-1.311C21 19.72 21 18.88 21 17.2V8.8c0-1.68 0-2.52-.327-3.162a3 3 0 0 0-1.311-1.311C18.72 4 17.88 4 16.2 4H7.8c-1.68 0-2.52 0-3.162.327a3 3 0 0 0-1.311 1.311C3 6.28 3 7.12 3 8.8v8.4c0 1.68 0 2.52.327 3.162a3 3 0 0 0 1.311 1.311C5.28 22 6.12 22 7.8 22Z"/></svg><span style="font-size:15px;line-height:21px">${conf}</span></div>`;
+ const dv=document.createElement('div');dv.style.cssText='height:1px;background:#EDE6DE';sec.before(w,dv)
+ // report a listing: reasons inline, nothing leaves the demo
+ const rp=[...s.querySelectorAll('div,b,span')].find(e=>norm(e.textContent)=='Report this listing');if(!rp)return;
+ const done=()=>{rp.querySelector('span')?rp.querySelector('span').textContent='Reported. Thank you.':rp.lastChild.textContent='Reported. Thank you.';rp.style.opacity=.7};
+ if(REPORTED.has(k))return done();
+ tap(rp,()=>{if(REPORTED.has(k)||rp.nextElementSibling?.dataset.name=='Report form')return;const f=document.createElement('div');f.className='cd c';f.dataset.name='Report form';f.style.cssText='padding:16px;gap:12px';let why='';
+  f.innerHTML='<h3>What is wrong with this listing?</h3><div style="display:flex;flex-wrap:wrap;gap:8px">'+['Already rented','Wrong price','Photos do not match','Looks fake or suspicious','Something else'].map(t=>chipH(t,'why',t)).join('')+'</div><div class="r" style="gap:10px"><div class="b sec" style="flex:1">Cancel</div><div class="b pri dis" style="flex:1">Send report</div></div><span class="sm" style="font-size:14px;line-height:18px">Demo: nothing is sent. In the app, our team reviews reports within 2 working days and hides listings that break the rules.</span>';
+  rp.after(f);const [cn,go]=f.querySelectorAll('.b');f.querySelectorAll('[data-name=Choice]').forEach(c=>tap(c,()=>{why=c.dataset.v;f.querySelectorAll('[data-name=Choice]').forEach(x=>{const on=x===c;x.style.background=on?'#FFF3EC':'#fff';x.style.borderColor=on?'#FF5B37':'#7A756E';x.setAttribute('aria-pressed',on)});go.classList.remove('dis')},c.dataset.v,'radio'));
+  tap(cn,()=>{f.remove();rp.focus()},'Cancel report');tap(go,()=>{if(!why)return say('Pick a reason first.');REPORTED.add(k);f.remove();done();say('Report saved for review. Demo only: nothing was sent.')},'Send report');f.querySelector('[data-name=Choice]').focus()},'Report this listing')};
 // ---------------- fill a page with live content, before it is laid out
 const adapt=(s,n)=>{const id=s.id;
  if(A=='s'){
   if(id=='Search_Filters'){const fb=N(s,'Filter body');if(fb)fb.innerHTML=filterHtml()}
+  if(/^Space_Details/.test(id))detailsV27(s,keyOf(id));
   if(/Search_Results|No_Results|Loading|Sort_Sheet/.test(id)){const root=id=='Sort_Sheet'?s.children[0]:s,cs=chips(F);root.querySelector('.in b').textContent=title(F);const cn=N(root,'Count');if(cn)cs.length?cn.textContent=cs.length:cn.remove();const ch=N(root,'Applied filters');
    if(ch){if(!cs.length)ch.remove();else{ch.innerHTML=cs.map(c=>tagHtml(c[0],1,1)).join('')+(cs.length>1?'<b style="text-decoration:underline;font-size:15px;line-height:44px;font-weight:600;white-space:nowrap;padding:0 4px">Clear all</b>':'');ch.classList.add('hs')}}
    const l=N(root,'Results');if(l){l.innerHTML=sorted(F).map(k=>CAT[k].card).join('')+'<span class="sm" style="text-align:center">Images are samples, not real listings.</span>';N(root,'Result count').textContent=spaces(hits(F).length);N(root,'Sort').querySelector('b').textContent=SORT}

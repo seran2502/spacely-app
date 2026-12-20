@@ -205,6 +205,47 @@ const enqActions=mod=>mod.querySelectorAll('[data-name="Enquiry actions"]').forE
    cf.innerHTML=`<span style="font-size:15px;line-height:21px">Cancel your enquiry to ${who}?${v&&v.s!='conf'?' Your visit request will be cancelled too.':''} ${who} will be told.</span><div class="r" style="gap:10px"><div class="b sec" style="flex:1;height:48px;font-size:16px">Keep it</div><div class="b del" style="flex:1;height:48px;font-size:16px">Cancel enquiry</div></div>`;
    x.replaceChildren(cf);const[kp,go2]=cf.querySelectorAll('.b');tap(kp,()=>show('My_Enquiries',''),'Keep enquiry');
    tap(go2,()=>{e.b='cancelled';if(v&&v.s!='conf')delete St.s.vis[k];persist();show('My_Enquiries','');say('Enquiry cancelled. '+who+' has been told.')},'Cancel enquiry');kp.focus()},'Cancel enquiry to '+who)})});
+// v27 visits: a real calendar from today, partner's days off and taken slots, no double booking, pending requests
+// you can change or cancel, and a history of past, cancelled, declined and missed visits.
+const WD3=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],SLOTS=['10:00 AM','11:30 AM','2:00 PM','4:00 PM'];
+const vLabel=d=>WD3[d.getDay()]+' '+d.getDate()+' '+MN[d.getMonth()];
+const vTs=t=>{const m=t&&t.match(/(\d+) (\w{3}), (\d+):(\d+) ([AP]M)/);if(!m)return 0;const n=today();let y=n.getFullYear();if(MON[m[2]]<n.getMonth()-6)y++;let h=+m[3]%12+(m[5]=='PM'?12:0);return new Date(y,MON[m[2]],+m[1],h,+m[4]).getTime()};
+const toPast=(k,st)=>{const v=St.s.vis[k];if(!v)return;(St.s.past||(St.s.past=[])).unshift({k,s:st,t:v.t});delete St.s.vis[k]};
+const taken=(k,d,h)=>((d.getDate()*7+d.getMonth()*3+SLOTS.indexOf(h)*5+k.charCodeAt(0))%6)==0;
+const visitCal=(mod,k,one)=>{const cal=N(mod,'Date picker'),c=CAT[k],grid=cal.children[1],[pv,nx]=[...cal.children[0].children].filter(e=>e.tagName=='DIV'),title=cal.querySelector('b');
+ const tl=one('.lb').find(e=>/^Time on/.test(e.textContent)),slotEls=one('div').filter(e=>/^\d+:\d\d [AP]M$/.test(norm(e.textContent))&&!e.children.length),btn=one('.b').pop();
+ const t0=today(),first=new Date(t0);first.setDate(first.getDate()+1);const last=new Date(t0);last.setDate(last.getDate()+45);
+ const off=d=>d.getDay()==0,mine=(d,h)=>Object.entries(St.s.vis).some(([j,v])=>j!=k&&v.t==vLabel(d)+', '+h);
+ const st=(d,h)=>St.s.vis[k]?.t==vLabel(d)+', '+h?'free':taken(k,d,h)?'taken':mine(d,h)?'mine':'free',open=d=>d>=first&&d<=last&&!off(d)&&SLOTS.some(h=>st(d,h)=='free');
+ const hint=document.createElement('span');hint.className='sm';hint.dataset.name='Slot hint';hint.textContent=`These are times ${c.f} usually has free. ${c.f} confirms the final time, and the full address is shared once it is confirmed.`;slotEls[0].parentElement.after(hint);
+ let sel=null,h=null;const ex=St.s.vis[k];if(ex){const ts=vTs(ex.t);if(ts){const d=new Date(ts);d.setHours(0,0,0,0);if(d>=first){sel=d;h=ex.t.split(', ')[1]}}}
+ if(!sel){const d=new Date(first);while(d<=last&&!open(d))d.setDate(d.getDate()+1);if(d<=last)sel=new Date(d)}
+ let mv=new Date((sel||first).getFullYear(),(sel||first).getMonth(),1);
+ const pickH=()=>{if(!sel)return h=null;if(!h||st(sel,h)!='free')h=SLOTS.find(x=>st(sel,x)=='free')||null};
+ const draw=()=>{title.textContent=MN[mv.getMonth()]=='Jan'?'January '+mv.getFullYear():new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric'}).format(mv);
+  [...grid.children].slice(7).forEach(e=>e.remove());const lead=(mv.getDay()+6)%7,dim=new Date(mv.getFullYear(),mv.getMonth()+1,0).getDate();
+  for(let i=0;i<lead;i++)grid.insertAdjacentHTML('beforeend','<div style="width:14.28%;height:38px"></div>');
+  for(let i=1;i<=dim;i++){const d=new Date(mv.getFullYear(),mv.getMonth(),i),ok=open(d),on=sel&&+d==+sel,w=document.createElement('div');w.style.cssText='width:14.28%;display:flex;justify-content:center';
+   const x=document.createElement('div');x.textContent=i;x.style.cssText=`width:38px;height:38px;border-radius:19px;line-height:38px;text-align:center;font-size:15px;background:${on?'#FF5B37':+d==+t0?'#F3EFE9':''};color:${on||ok?'#0D1116':'#BDB6AC'};font-weight:${on?600:ok?500:400}${ok?'':';text-decoration:'+(d<first?'none':'line-through')}`;
+   if(ok){tap(x,()=>{sel=d;pickH();draw()},vLabel(d)+(on?', selected':''));x.setAttribute('aria-pressed',on)}else x.setAttribute('aria-disabled','true');w.append(x);grid.append(w)}
+  const pOk=mv>new Date(t0.getFullYear(),t0.getMonth(),1),nOk=new Date(mv.getFullYear(),mv.getMonth()+1,1)<=last;pv.style.opacity=pOk?1:.3;nx.style.opacity=nOk?1:.3;pv.dataset.ok=pOk?1:'';nx.dataset.ok=nOk?1:'';
+  tl.textContent=sel?'Times on '+vLabel(sel):'No free days in the next 6 weeks';
+  slotEls.forEach(e=>{const t=e.dataset.t||(e.dataset.t=norm(e.textContent)),s2=sel?st(sel,t):'taken',on=t==h&&s2=='free';e.textContent=s2=='free'?t:t+(s2=='mine'?' · your visit':' · taken');
+   e.style.border=(on?'2px':'1px')+' solid '+(on?'#FF5B37':s2=='free'?'#7A756E':'#DAD1C6');e.style.background=on?'#FFF3EC':s2=='free'?'#fff':'#F3EFE9';e.style.color=s2=='free'?'#0D1116':'#8C857B';e.style.fontSize=s2=='free'?'':'14px';
+   e.setAttribute('aria-pressed',on);e.setAttribute('aria-disabled',s2!='free')});
+  ACT.when=sel&&h?vLabel(sel)+', '+h:'';const same=ex&&ex.t==ACT.when;btn.classList.toggle('dis',!ACT.when||same);btn.textContent=same?'Pick a new day or time':ACT.when?(ex?'Change to ':'Request ')+ACT.when:'Pick a day and time'};
+ slotEls.forEach(e=>tap(e,()=>{const t=e.dataset.t||norm(e.textContent);if(!sel||st(sel,t)!='free')return say(st(sel,t)=='mine'?'You already have a visit at this time.':'This time is taken. Pick another.');h=t;draw()},norm(e.textContent)));
+ btn.addEventListener('click',e=>{if(btn.classList.contains('dis')){e.stopImmediatePropagation();say(ACT.when?'This is already your requested time.':'Pick a day and time first.')}},true);
+ tap(pv,()=>{if(pv.dataset.ok){mv=new Date(mv.getFullYear(),mv.getMonth()-1,1);draw()}},'Previous month');tap(nx,()=>{if(nx.dataset.ok){mv=new Date(mv.getFullYear(),mv.getMonth()+1,1);draw()}},'Next month');
+ pickH();draw()};
+const pastV27=s=>{const p=St.s.past||[],l=N(s,'List');if(!l||!p.length)return;const B={done:['ok','Completed','You visited this space.'],cancelled:['mut','Cancelled','Kept here for your records.'],declined:['mut','Declined','The partner declined this time.'],noshow:['warn','Missed','Marked as a missed visit by the partner.']};
+ const w=document.createElement('div');w.className='c';w.dataset.name='Past visits';w.style.cssText='gap:12px;margin-top:8px';
+ w.innerHTML='<h2>Past and cancelled</h2>'+p.map(v=>{const c=CAT[v.k],b=B[v.s]||B.cancelled;return`<div class="cd r" data-name="Past visit" style="padding:12px 14px 12px 12px;gap:14px;align-items:center"><div style="width:60px;height:60px;border-radius:16px;flex:none;background:${img(c.pics?.[0]?.[0]||'warehouse')}"></div><div class="c f" style="gap:3px"><b style="font-size:16px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.n}</b><span class="sm">${v.t}</span><div class="r" style="gap:8px;margin-top:2px">${badge(b[0],b[1])}</div><span class="sm" style="font-size:14px;line-height:18px">${b[2]}</span></div></div>`}).join('');l.append(w)};
+const visitActions=mod=>mod.querySelectorAll('[data-name="Feed item"]').forEach(c=>{const k=norm(c.querySelector('b').textContent)[0],v=St.s.vis[k];if(!v||v.s!='req'||c.querySelector('[data-name="Visit actions"]'))return;
+ const x=document.createElement('div');x.className='r';x.dataset.name='Visit actions';x.style.gap='10px';x.innerHTML='<div class="b sec" style="flex:1;height:48px;font-size:16px">Change time</div><div class="b sec" style="flex:1;height:48px;font-size:16px">Cancel request</div>';c.append(x);
+ const[ch,cn]=x.querySelectorAll('.b');tap(ch,()=>go('Schedule_Visit'+KEY[k]),'Change visit time for '+CAT[k].n);
+ tap(cn,()=>{x.innerHTML=`<div class="c f" style="gap:10px"><span style="font-size:15px;line-height:21px">Cancel your visit request for ${v.t}? ${WHO[k]} will be told.</span><div class="r" style="gap:10px"><div class="b sec" style="flex:1;height:48px;font-size:16px">Keep it</div><div class="b del" style="flex:1;height:48px;font-size:16px">Cancel request</div></div></div>`;const[kp,ok]=x.querySelectorAll('.b');
+  tap(kp,()=>show('My_Visits',''),'Keep visit request');tap(ok,()=>{toPast(k,'cancelled');if(St.s.enq[k])St.s.enq[k].b='replied';persist();show(Object.keys(St.s.vis).length||(St.s.past||[]).length?'My_Visits':'Activity_Empty','');say('Visit request cancelled. '+WHO[k]+' has been told.')},'Cancel visit request');kp.focus()},'Cancel visit request for '+CAT[k].n)});
 // ---------------- fill a page with live content, before it is laid out
 const adapt=(s,n)=>{const id=s.id;
  if(A=='s'){
@@ -212,12 +253,13 @@ const adapt=(s,n)=>{const id=s.id;
   if(/^Space_Details/.test(id))detailsV27(s,keyOf(id));
   if(/^Enquiry_Form/.test(id))enqFormV27(s,keyOf(id));
   if(id=='My_Enquiries')enqListV27(s);
+  if(id=='My_Visits')pastV27(s);
   if(/Search_Results|No_Results|Loading|Sort_Sheet/.test(id)){const root=id=='Sort_Sheet'?s.children[0]:s,cs=chips(F);root.querySelector('.in b').textContent=title(F);const cn=N(root,'Count');if(cn)cs.length?cn.textContent=cs.length:cn.remove();const ch=N(root,'Applied filters');
    if(ch){if(!cs.length)ch.remove();else{ch.innerHTML=cs.map(c=>tagHtml(c[0],1,1)).join('')+(cs.length>1?'<b style="text-decoration:underline;font-size:15px;line-height:44px;font-weight:600;white-space:nowrap;padding:0 4px">Clear all</b>':'');ch.classList.add('hs')}}
    const l=N(root,'Results');if(l){l.innerHTML=sorted(F).map(k=>CAT[k].card).join('')+'<span class="sm" style="text-align:center">Images are samples, not real listings.</span>';N(root,'Result count').textContent=spaces(hits(F).length);N(root,'Sort').querySelector('b').textContent=SORT}
    if(id=='No_Results'){const e=N(s,'Empty state');e.querySelector('h1').nextElementSibling.textContent=cs.length>1?'Nothing fits all '+cs.length+' filters yet. Try one of these.':'Nothing fits this filter yet.';N(s,'Suggestions').replaceChildren()}}
   if(id=='Sort_Sheet')s.querySelectorAll('[data-name=Option]').forEach(o=>{const on=norm(o.textContent)==SORT,r=N(o,'Radio');o.firstElementChild.style.fontWeight=on?600:400;r.style.border=on?'7px solid #FF5B37':'1.5px solid #7A756E'});
-  if(id=='Home_Main'){const v=Object.entries(St.s.vis).map(([k,v])=>({k,...v,d:+v.t.match(/\d+/)[0]})).sort((a,b)=>(a.s!='conf')-(b.s!='conf')||a.d-b.d)[0],c=N(s,'Next up');if(v){const m=v.t.match(/(\w+) (\d+) Dec, (.*)/);c.dataset.k=v.k;c.dataset.s=v.s;const d=c.firstElementChild.children;d[0].textContent=m[1];d[1].textContent=m[2];c.querySelector('.f b').textContent=(v.s=='sug'?'New time for ':'Visit ')+CAT[v.k].a;c.querySelector('.sm').textContent=m[3]+' with '+CAT[v.k].b;c.querySelector('.bd').outerHTML=v.s=='conf'?badge('ok','Confirmed'):v.s=='sug'?badge('info','Needs your answer','cal'):badge('warn','Requested')}}
+  if(id=='Home_Main'){const v=Object.entries(St.s.vis).map(([k,v])=>({k,...v,d:vTs(v.t)})).sort((a,b)=>(a.s!='conf')-(b.s!='conf')||a.d-b.d)[0],c=N(s,'Next up');if(v){const m=v.t.match(/(\w+) (\d+) \w{3}, (.*)/);c.dataset.k=v.k;c.dataset.s=v.s;const d=c.firstElementChild.children;d[0].textContent=m[1];d[1].textContent=m[2];c.querySelector('.f b').textContent=(v.s=='sug'?'New time for ':'Visit ')+CAT[v.k].a;c.querySelector('.sm').textContent=m[3]+' with '+CAT[v.k].b;c.querySelector('.bd').outerHTML=v.s=='conf'?badge('ok','Confirmed'):v.s=='sug'?badge('info','Needs your answer','cal'):badge('warn','Requested')}}
   if(/Home_/.test(id))s.querySelectorAll('[data-name=Category]').forEach(c=>{});
   if(id=='Gallery'){const p=CAT[GAL.k].pics,t=N(s,'Thumbnails');t.innerHTML=p.map(([k],i)=>`<div data-name="Thumbnail" style="width:60px;height:60px;border-radius:16px;background:${img(k)};flex:none"></div>`).join('')}
  }else{
@@ -265,6 +307,7 @@ const more=(s,mod,n)=>{const all=q=>[...mod.querySelectorAll(q)],btn=t=>all('.b'
   tap(pv,()=>set(GAL.i-1,-1),'Previous image');tap(nx,()=>set(GAL.i+1,1),'Next image');th.forEach((t,i)=>tap(t,()=>set(i,Math.sign(i-GAL.i)),p[i][1]));N(mod,'Position').setAttribute('aria-live','polite');s.addEventListener('keydown',e=>{if(e.key=='ArrowLeft')set(GAL.i-1,-1);if(e.key=='ArrowRight')set(GAL.i+1,1);if(e.key=='Escape')back()});let x0=null;g.style.touchAction='pan-y';g.addEventListener('pointerdown',e=>x0=e.clientX);g.addEventListener('pointerup',e=>{if(x0!==null&&Math.abs(e.clientX-x0)>36){const d=e.clientX<x0?1:-1;set(GAL.i+d,d)}x0=null});set(GAL.i)}
  if(/^Enquiry_Form/.test(n)){const c=CAT[keyOf(n)],tg=all('[data-name=Tag]');tg.forEach(t=>tap(t,()=>tg.forEach(x=>{const on=x===t;x.style.background=on?'#FFF3EC':'#fff';x.style.borderColor=on?'#FF5B37':'#7A756E';x.setAttribute('aria-pressed',on)}),norm(t.textContent)));enqWire(mod,keyOf(n),btn('Send enquiry'),tg)}
  if(n=='My_Enquiries')enqActions(mod);
+ if(n=='My_Visits')visitActions(mod);
  // partner
  if(n=='Home_First_Time')all('[data-name=Category]').forEach(c=>{const t=norm(c.querySelector('b').textContent);tap(c,()=>{St.p.d={...draft0(),type:t,name:'Ambattur '+t,photos:t=='Warehouse'?['amb','dock','warehouse']:[X.types[t][2],'dock','power']};go('Listing_Basic_Info')},'List a '+t.toLowerCase()+' space')});
  if(/^Listing_Basic_Info/.test(n)){const tl=all('[data-type]'),sync=()=>{const d=draft(),t=tl.find(x=>N(x,'Radio').style.borderWidth=='7px')?.dataset.type||d.type,v=val('Listing name');if(t!=d.type){d.photos=t=='Warehouse'?['amb','dock','warehouse']:[X.types[t][2],'dock','power']}d.type=t;d.name=v;return v};tap(btn('Continue'),()=>sync()?go('Listing_Location'):fieldErr('Listing name','Give your space a name, like Ambattur Warehouse.'));more.sync=sync}
@@ -284,7 +327,7 @@ const more=(s,mod,n)=>{const all=q=>[...mod.querySelectorAll(q)],btn=t=>all('.b'
 // ---------------- who is using the app, and what they have done
 // U: guest (not logged in), new (just signed up), full (sample account with history)
 const U={s:'guest',p:'guest'},KEY=Object.fromEntries(Object.keys(CAT).map(k=>[k,k=='A'?'':'__'+k.toLowerCase()])),WHO=Object.fromEntries(Object.entries(CAT).map(([k,c])=>[k,c.f]));
-const full={s:()=>({saved:['A','R','G'],enq:{A:{b:'wait',d:'18 Dec'},G:{b:'booked',d:'16 Dec'},R:{b:'replied',d:'17 Dec'}},vis:{R:{s:'sug',t:'Sat 26 Dec, 11:30 AM'},A:{s:'req',t:'Tue 22 Dec, 10:00 AM'},G:{s:'conf',t:'Wed 23 Dec, 2:00 PM'}},read:[],flash:'',way:'mail'}),
+const full={s:()=>({saved:['A','R','G'],enq:{A:{b:'wait',d:'18 Dec'},G:{b:'booked',d:'16 Dec'},R:{b:'replied',d:'17 Dec'}},vis:{R:{s:'sug',t:'Sat 26 Dec, 11:30 AM'},A:{s:'req',t:'Tue 22 Dec, 10:00 AM'},G:{s:'conf',t:'Wed 23 Dec, 2:00 PM'}},past:[{k:'O',s:'done',t:'Mon 14 Dec, 11:30 AM'},{k:'M',s:'cancelled',t:'Thu 10 Dec, 4:00 PM'},{k:'V',s:'declined',t:'Wed 9 Dec, 2:00 PM'},{k:'P',s:'noshow',t:'Fri 4 Dec, 10:00 AM'}],read:[],flash:'',way:'mail'}),
  p:()=>({priya:'pending',pt:'Tue 22 Dec, 10:00 AM',divya:'confirmed',dt:'Mon 21 Dec, 4:00 PM',karthik:'new',avail:1,rate:1,read:[],resumed:0,padi:0,job:'',way:'mail'})};
 const none={s:()=>({saved:[],enq:{},vis:{},read:[],flash:'',way:'mail'}),p:()=>({...full.p(),priya:'gone',divya:'gone',karthik:'gone',avail:0,rate:0})};
 const St={s:none.s(),p:none.p()};
@@ -301,7 +344,7 @@ const unread=()=>U[A]!='full'?0:(A=='s'?['New time suggested','Guindy is free fr
 // which drawing to use for the page that was asked for
 const pick=n=>{const u=U[A],t=St[A];
  if(A=='s'){if(n=='Home_Main'&&!Object.keys(t.vis).length)return'Home_Guest';if(u=='guest'&&/^(Saved_Spaces|My_Enquiries|My_Visits)$/.test(n))return'Activity_Guest';if(u=='guest'&&n=='Account_Main')return'Account_Guest';
-  if((n=='Saved_Spaces'&&!t.saved.length)||(n=='My_Enquiries'&&!Object.keys(t.enq).length)||(n=='My_Visits'&&!Object.keys(t.vis).length))return'Activity_Empty';
+  if((n=='Saved_Spaces'&&!t.saved.length)||(n=='My_Enquiries'&&!Object.keys(t.enq).length)||(n=='My_Visits'&&!Object.keys(t.vis).length&&!(t.past||[]).length))return'Activity_Empty';
   if(n=='Notifications'&&u!='full')return'Notifications_Empty'}
  else if(u=='new'){if(n=='Dashboard_Main')return t.job=='sent'?'Home_First_Time__r':'Home_First_Time';if(n=='My_Listings'&&!t.job)return'Listings_Empty';if(/^(Enquiries_Main|Visits_Main)$/.test(n))return'Enquiries_Empty';if(n=='Partner_Notifications')return'Partner_Notifications_Empty'}
  return n};
@@ -361,8 +404,8 @@ const ACT={
  '~out':()=>{forget();signIn(A,'guest');pend=null;hist=[];show(welcomeOf(),'fa');say('You’re logged out.')},
  '~saved':()=>{hist=hist.filter(x=>!/Reset_/.test(x));show(A=='s'?'Reset_Done':'Partner_Reset_Done','fa')},
  '~enq':e=>{const n=cur,k=keyOf(n);St.s.enq[k]={...(EQ||{}),b:St.s.enq[k]?.b=='booked'?'booked':'wait',d:'Today'};EQ=null;hist=hist.filter(x=>!/Enquiry_Form/.test(x));show('Enquiry_Success'+KEY[k],'fa')},
- '~req':e=>{const k=keyOf(cur),t=ACT.when;St.s.vis[k]={s:'req',t};if(St.s.enq[k])St.s.enq[k].b='asked';St.s.flash=k;go('My_Visits')},
- '~cancelv':()=>{const k=keyOf(cur);delete St.s.vis[k];if(St.s.enq[k])St.s.enq[k].b='replied';go('My_Visits');say('Visit cancelled. '+WHO[k]+' has been told.')},
+ '~req':e=>{const k=keyOf(cur),t=ACT.when,was=St.s.vis[k];St.s.vis[k]={s:'req',t};if(was)say(WHO[k]+' will see your new time. Demo only: nothing was sent.');if(St.s.enq[k])St.s.enq[k].b='asked';St.s.flash=k;go('My_Visits')},
+ '~cancelv':()=>{const k=keyOf(cur);toPast(k,'cancelled');if(St.s.enq[k])St.s.enq[k].b='replied';go('My_Visits');say('Visit cancelled. '+WHO[k]+' has been told.')},
  '~accept':()=>{St.s.vis.R.s='conf';if(St.s.enq.R)St.s.enq.R.b='booked';show('My_Visits','');say('Visit confirmed for '+St.s.vis.R.t+'.')},
  '~confirm':()=>{St.p.priya='confirmed';hist=[];show('Confirm_Visit','fa')},
  '~sug':()=>{const d=/__d/.test(cur);St.p[d?'divya':'priya']='suggested';St.p[d?'dt':'pt']=ACT.when;go('Visits_Main');say('New time sent to '+(d?'Divya':'Priya')+'.')},
@@ -524,7 +567,7 @@ const wire=s=>{const n=s.id,mod=s.querySelector(':scope>[data-name=Modal]')&&/Ca
  tags.forEach((t,i)=>{const on0=/FFF3EC|255, 243, 236/i.test(t.getAttribute('style'));tap(t,()=>{if(t.lastElementChild.innerHTML==IC.x){t.remove();say('Filter removed.');return}const g=[...t.parentElement.children];if(/Enquiries_Main|Visits_Main/.test(n)){if(i)say('“'+norm(t.textContent).replace(/ \d+$/,'')+'” has no sample list yet.');return}if(n=='My_Listings'){g.forEach(x=>paint(x,x===t));const w=norm(t.textContent).replace(/ \d+$/,'');one('[data-name="Listing card"]').forEach(c=>{const b=norm(c.querySelector('.bd').textContent);c.style.display=!i||(w=='To fix'?/Changes/.test(b):b==w)?'':'none'})}else if(n=='Search_Filters'&&i<7)g.forEach(x=>paint(x,x===t));else paint(t,t.getAttribute('aria-pressed')!='true')},norm(t.textContent));t.setAttribute('aria-pressed',on0)});
  one('.sg span').forEach(x=>{const k=norm(x.textContent).split(' ·')[0];tap(x,()=>{if(SEG[A][k]){if(!x.classList.contains('on'))show(SEG[A][k],'fa');return}x.parentElement.querySelectorAll('span').forEach(y=>{y.classList.toggle('on',y===x);y.setAttribute('aria-pressed',y===x)})});x.setAttribute('aria-pressed',x.classList.contains('on'))});
  // date and time
- const cal=one('[data-name="Date picker"]')[0];if(cal){let d=/Suggest/.test(n)?23:22,h='10:00 AM';const days=[...cal.querySelectorAll('div')].filter(e=>/^\d+$/.test(norm(e.textContent))&&e.style.borderRadius=='19px'),WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],tl=one('.lb').find(e=>/^Time on/.test(e.textContent)),btn=one('.b').pop();
+ const cal=one('[data-name="Date picker"]')[0];if(cal&&A=='s'&&/^Schedule_Visit/.test(n))visitCal(mod,keyOf(n),one);else if(cal){let d=/Suggest/.test(n)?23:22,h='10:00 AM';const days=[...cal.querySelectorAll('div')].filter(e=>/^\d+$/.test(norm(e.textContent))&&e.style.borderRadius=='19px'),WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],tl=one('.lb').find(e=>/^Time on/.test(e.textContent)),btn=one('.b').pop();
   const tms=one('div').filter(e=>/^\d+:\d\d [AP]M$/.test(norm(e.textContent))&&!e.children.length);const up=()=>{const w=WD[d%7],l=w+' '+d+' Dec';tl.textContent='Time on '+l;ACT.when=l+', '+h;btn.textContent=(/Suggest/.test(n)?'Suggest ':'Request ')+ACT.when;days.forEach(e=>{const x=+e.textContent,f=x>=20&&!off(x);e.style.background=x==d?'#FF5B37':x==19?'#F3EFE9':'';e.style.color=x==d||f?'#0D1116':x==19?'#5F5C57':'#7A756E';e.style.fontWeight=x==d?600:f?500:400;if(f)e.setAttribute('aria-pressed',x==d)});tms.forEach(e=>{const on=norm(e.textContent)==h;e.style.border=(on?'2px':'1px')+' solid '+(on?'#FF5B37':'#7A756E');e.style.background=on?'#FFF3EC':'#fff';e.setAttribute('aria-pressed',on)})};
   const off=x=>x%7==6||x==25;const wd=x=>WD[x%7];days.forEach(e=>{const x=+e.textContent;if(x>=20&&!off(x))tap(e,()=>{d=x;up()},wd(x)+' '+x+' December')});tms.forEach(e=>tap(e,()=>{h=norm(e.textContent);up()}));up()}
  one('div').filter(e=>e.style.overflow=='hidden'&&e.children.length>1&&[...e.children].every(c=>c.dataset.name=='Space card')).forEach(e=>e.classList.add('hs'));

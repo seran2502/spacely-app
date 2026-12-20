@@ -149,6 +149,8 @@ const detailsV27=(s,k)=>{const c=CAT[k],x=LX[k];if(!c||!x)return;const role=ROLE
   +`<div class="c" style="gap:4px;padding:14px 0;border-bottom:1px solid #EDE6DE"><span class="m">Other charges</span><span style="font-size:16px;line-height:22px">${x.ex}</span></div>`+factRow('Minimum rental',(c.dur||1)+((c.dur||1)==1?' month':' months'),'')+factRow('Space',sz(c.v)+' free',(t=>t?norm(t.textContent)+' sq. ft. in total':'')([...s.querySelectorAll('.sm')].find(e=>/^of [\d,]+$/.test(norm(e.textContent)))),1)+'</div>'
   +`<div class="r" data-name="Availability" style="gap:10px;padding:12px 14px;border-radius:18px;align-items:flex-start;background:${x.conf<=7?'#EFF9ED':'#FFF6E3'};border:1px solid ${x.conf<=7?'#B9DDB4':'#F0CF8E'};color:${x.conf<=7?'#256B2A':'#8A5200'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:1px"><path d="M21 10H3m13-8v4M8 2v4m1 10 2 2 4-4M7.8 22h8.4c1.68 0 2.52 0 3.162-.327a3 3 0 0 0 1.311-1.311C21 19.72 21 18.88 21 17.2V8.8c0-1.68 0-2.52-.327-3.162a3 3 0 0 0-1.311-1.311C18.72 4 17.88 4 16.2 4H7.8c-1.68 0-2.52 0-3.162.327a3 3 0 0 0-1.311 1.311C3 6.28 3 7.12 3 8.8v8.4c0 1.68 0 2.52.327 3.162a3 3 0 0 0 1.311 1.311C5.28 22 6.12 22 7.8 22Z"/></svg><span style="font-size:15px;line-height:21px">${conf}</span></div>`;
  const dv=document.createElement('div');dv.style.cssText='height:1px;background:#EDE6DE';sec.before(w,dv)
+ const oe=St.s.enq[k],sb=[...s.querySelectorAll('.b')].find(e=>norm(e.textContent)=='Send enquiry');
+ if(oe&&oe.b!='cancelled'&&sb){sb.querySelector('span').textContent='View your enquiry';tap(sb,()=>go('My_Enquiries'),'View your enquiry')}
  // report a listing: reasons inline, nothing leaves the demo
  const rp=[...s.querySelectorAll('div,b,span')].find(e=>norm(e.textContent)=='Report this listing');if(!rp)return;
  const done=()=>{rp.querySelector('span')?rp.querySelector('span').textContent='Reported. Thank you.':rp.lastChild.textContent='Reported. Thank you.';rp.style.opacity=.7};
@@ -157,11 +159,59 @@ const detailsV27=(s,k)=>{const c=CAT[k],x=LX[k];if(!c||!x)return;const role=ROLE
   f.innerHTML='<h3>What is wrong with this listing?</h3><div style="display:flex;flex-wrap:wrap;gap:8px">'+['Already rented','Wrong price','Photos do not match','Looks fake or suspicious','Something else'].map(t=>chipH(t,'why',t)).join('')+'</div><div class="r" style="gap:10px"><div class="b sec" style="flex:1">Cancel</div><div class="b pri dis" style="flex:1">Send report</div></div><span class="sm" style="font-size:14px;line-height:18px">Demo: nothing is sent. In the app, our team reviews reports within 2 working days and hides listings that break the rules.</span>';
   rp.after(f);const [cn,go]=f.querySelectorAll('.b');f.querySelectorAll('[data-name=Choice]').forEach(c=>tap(c,()=>{why=c.dataset.v;f.querySelectorAll('[data-name=Choice]').forEach(x=>{const on=x===c;x.style.background=on?'#FFF3EC':'#fff';x.style.borderColor=on?'#FF5B37':'#7A756E';x.setAttribute('aria-pressed',on)});go.classList.remove('dis')},c.dataset.v,'radio'));
   tap(cn,()=>{f.remove();rp.focus()},'Cancel report');tap(go,()=>{if(!why)return say('Pick a reason first.');REPORTED.add(k);f.remove();done();say('Report saved for review. Demo only: nothing was sent.')},'Send report');f.querySelector('[data-name=Choice]').focus()},'Report this listing')};
+// v27 enquiries: structured move-in date and rental period, drafts kept per listing, one open enquiry per listing,
+// reminders and cancelling from Activity. Sample data; nothing is sent.
+const EDRAFT={};let EQ=null;
+const errSpan=k=>`<span class="sm" data-eerr="${k}" role="alert" style="color:#B3261E" hidden></span>`;
+const showErr=(s,k,m,focus)=>{const e=s.querySelector(`[data-eerr=${k}]`);if(!e)return;e.hidden=!m;const hn=e.previousElementSibling;if(hn&&hn.classList.contains('sm'))hn.hidden=!!m;e.textContent=m||'';if(m&&focus)focus.focus()};
+const enqFormV27=(s,k)=>{const c=CAT[k];if(!c)return;const av=Math.max(today().getTime(),dOf(c.when)),avIso=isoD(new Date(av));
+ const w=[...s.querySelectorAll('[data-name=Input]')].find(x=>norm(x.querySelector('.lb').textContent).startsWith('Move-in date'));if(!w)return;
+ w.dataset.name='Date input';const ic=w.querySelector('.in svg')?.outerHTML||'';w.querySelector('.in').innerHTML=ic+`<input type="date" data-e="date" min="${avIso}" aria-label="Move-in date" style="font-size:17px">`;
+ w.insertAdjacentHTML('beforeend',`<span class="sm">${c.when=='now'?'Available now.':'Available from '+c.when+'.'} Pick ${c.when=='now'?'today':'that date'} or later.</span>`+errSpan('date'));
+ const d=document.createElement('div');d.className='c';d.dataset.name='Duration';d.style.gap='10px';
+ d.innerHTML='<span class="lb">How long do you need it?</span>'+wrapH(DURS.slice(1).map(([m,t])=>chipH(t,'edur',m)).join(''))+`<span class="sm">${c.f} rents for at least ${(c.dur||1)+((c.dur||1)==1?' month':' months')}.</span>`+errSpan('dur');w.after(d);
+ const box=document.createElement('div');box.dataset.name='Send error';box.hidden=true;box.setAttribute('role','alert');box.style.cssText='padding:12px 14px;border-radius:18px;background:#FDECEA;border:1px solid #E3A09C;color:#B3261E;font-size:15px;line-height:21px';
+ box.textContent='Could not send. You seem to be offline. Your answers are kept here; send again when you are connected.';d.after(box)};
+const enqWire=(mod,k,b,tg)=>{const c=CAT[k],dr=EDRAFT[k]||(EDRAFT[k]={}),q=x=>mod.querySelector(x),di=q('[data-e=date]'),ch=[...mod.querySelectorAll('[data-k=edur]')];
+ const paint=()=>ch.forEach(x=>{const on=+x.dataset.v==dr.dur;x.style.background=on?'#FFF3EC':'#fff';x.style.borderColor=on?'#FF5B37':'#7A756E';x.setAttribute('aria-pressed',on)});
+ ch.forEach(x=>tap(x,()=>{dr.dur=+x.dataset.v;showErr(mod,'dur','');paint()},norm(x.textContent),'radio'));paint();
+ if(di){if(dr.date)di.value=dr.date;di.addEventListener('change',()=>{dr.date=di.value;showErr(mod,'date','')})}
+ if(dr.use)tg.forEach(x=>{const on=norm(x.textContent)==dr.use;x.style.background=on?'#FFF3EC':'#fff';x.style.borderColor=on?'#FF5B37':'#7A756E';x.setAttribute('aria-pressed',on)});
+ tg.forEach(x=>x.addEventListener('click',()=>dr.use=norm(x.textContent)));
+ // the area and message fields become inputs during shared wiring, so attach to them a moment later
+ setTimeout(()=>{const ai=[...mod.querySelectorAll('[data-name=Input]')].find(x=>/How much space/.test(x.textContent))?.querySelector('input'),ta=mod.querySelector('[data-name=Textarea] textarea,[data-name=Textarea] input');
+  if(ai){if(dr.area)ai.value=dr.area;ai.addEventListener('input',()=>dr.area=ai.value)}if(ta){if(dr.msg!=null)ta.value=dr.msg;ta.addEventListener('input',()=>dr.msg=ta.value)}},0);
+ tap(b,()=>{const e=St.s.enq[k];if(e&&e.b!='cancelled'){say('You already have an open enquiry with '+c.f+'.');return go('My_Enquiries')}
+  const a=numOf(val('How much space'));if(!a)return fieldErr('How much space','Enter how much space you need.');if(a>c.v)return fieldErr('How much space','Only '+sz(c.v)+' is free. Enter '+c.v.toLocaleString('en-US')+' or less.');
+  const v=di?.value;if(!v)return showErr(mod,'date','Pick your move-in date.',di);if(v<di.min)return showErr(mod,'date',(c.when=='now'?'Pick today or a later date.':'This space is free from '+c.when+'. Pick that date or later.'),di);
+  if(!dr.dur)return showErr(mod,'dur','Choose how long you need the space.',ch[0]);if(dr.dur<(c.dur||1))return showErr(mod,'dur',c.f+' rents for at least '+c.dur+' months. Choose '+c.dur+' months or more.',ch[0]);
+  const box=N(mod,'Send error');if(!navigator.onLine){box.hidden=false;box.scrollIntoView({block:'nearest'});return}box.hidden=true;
+  const way=norm(mod.querySelector('.sg .on')?.textContent||'WhatsApp');EQ={area:a,date:v,dur:dr.dur,use:dr.use||'',way};spin(b,()=>{delete EDRAFT[k];ACT['~enq']()})},'Send enquiry')};
+const enqListV27=s=>{const t=St.s;s.querySelectorAll('[data-name="Feed item"]').forEach(c=>{const k=norm(c.querySelector('b').textContent)[0],e=t.enq[k];if(!e)return;
+  if(e.b=='cancelled'){c.querySelector('.bd').outerHTML=badge('mut','Cancelled');c.style.opacity='.85';c.parentElement.append(c)}
+  const info=[];if(e.area)info.push(sz(e.area));if(e.date)info.push('from '+fmtD(e.date));if(e.dur)info.push(durL(e.dur));
+  const x=document.createElement('div');x.className='c';x.dataset.name='Enquiry actions';x.style.gap='10px';
+  let h=info.length?`<span class="sm">${info.join(' · ')}</span>`:'';
+  if(e.b=='wait'&&e.d!='Today'&&!e.rem)h+=`<span class="sm" style="color:#8A5200">No reply yet. You can send ${CAT[k].f} a reminder.</span>`;
+  if(e.rem)h+=`<span class="sm">Reminder sent ${e.rem}.</span>`;
+  const btns=[];if(e.b=='wait'&&!e.rem)btns.push(['Remind '+CAT[k].f,'sec','rem']);if(/wait|replied|asked/.test(e.b))btns.push(['Cancel','sec','can']);if(e.b=='cancelled')btns.push(['Enquire again','sec','again']);
+  if(btns.length)h+='<div class="r" style="gap:10px">'+btns.map(([l,k2,a])=>`<div class="b ${k2}" data-a="${a}" style="flex:1;height:48px;font-size:16px;padding:0 10px">${l}</div>`).join('')+'</div>';
+  x.innerHTML=h;c.append(x)})};
+const enqActions=mod=>mod.querySelectorAll('[data-name="Enquiry actions"]').forEach(x=>{const c=x.closest('[data-name="Feed item"]'),k=norm(c.querySelector('b').textContent)[0],e=St.s.enq[k],who=CAT[k].f;
+ x.querySelectorAll('[data-a]').forEach(b=>{const a=b.dataset.a;
+  if(a=='rem')tap(b,()=>{e.rem='today';persist();show('My_Enquiries','');say('Reminder sent to '+who+'. Demo only: nothing was sent.')},'Send '+who+' a reminder');
+  if(a=='again')tap(b,()=>go('Space_Details'+KEY[k]),'Enquire again about '+CAT[k].n);
+  if(a=='can')tap(b,()=>{const v=St.s.vis[k],cf=document.createElement('div');cf.className='c';cf.style.gap='10px';
+   cf.innerHTML=`<span style="font-size:15px;line-height:21px">Cancel your enquiry to ${who}?${v&&v.s!='conf'?' Your visit request will be cancelled too.':''} ${who} will be told.</span><div class="r" style="gap:10px"><div class="b sec" style="flex:1;height:48px;font-size:16px">Keep it</div><div class="b del" style="flex:1;height:48px;font-size:16px">Cancel enquiry</div></div>`;
+   x.replaceChildren(cf);const[kp,go2]=cf.querySelectorAll('.b');tap(kp,()=>show('My_Enquiries',''),'Keep enquiry');
+   tap(go2,()=>{e.b='cancelled';if(v&&v.s!='conf')delete St.s.vis[k];persist();show('My_Enquiries','');say('Enquiry cancelled. '+who+' has been told.')},'Cancel enquiry');kp.focus()},'Cancel enquiry to '+who)})});
 // ---------------- fill a page with live content, before it is laid out
 const adapt=(s,n)=>{const id=s.id;
  if(A=='s'){
   if(id=='Search_Filters'){const fb=N(s,'Filter body');if(fb)fb.innerHTML=filterHtml()}
   if(/^Space_Details/.test(id))detailsV27(s,keyOf(id));
+  if(/^Enquiry_Form/.test(id))enqFormV27(s,keyOf(id));
+  if(id=='My_Enquiries')enqListV27(s);
   if(/Search_Results|No_Results|Loading|Sort_Sheet/.test(id)){const root=id=='Sort_Sheet'?s.children[0]:s,cs=chips(F);root.querySelector('.in b').textContent=title(F);const cn=N(root,'Count');if(cn)cs.length?cn.textContent=cs.length:cn.remove();const ch=N(root,'Applied filters');
    if(ch){if(!cs.length)ch.remove();else{ch.innerHTML=cs.map(c=>tagHtml(c[0],1,1)).join('')+(cs.length>1?'<b style="text-decoration:underline;font-size:15px;line-height:44px;font-weight:600;white-space:nowrap;padding:0 4px">Clear all</b>':'');ch.classList.add('hs')}}
    const l=N(root,'Results');if(l){l.innerHTML=sorted(F).map(k=>CAT[k].card).join('')+'<span class="sm" style="text-align:center">Images are samples, not real listings.</span>';N(root,'Result count').textContent=spaces(hits(F).length);N(root,'Sort').querySelector('b').textContent=SORT}
@@ -213,7 +263,8 @@ const more=(s,mod,n)=>{const all=q=>[...mod.querySelectorAll(q)],btn=t=>all('.b'
  if(/^Space_Details/.test(n)){const k=keyOf(n),op=i=>{GAL={k,i};go('Gallery')},h=N(mod,'Open gallery');tap(h,()=>op(0),'Open '+CAT[k].pics.length+' images');const hero=N(mod,'Hero');hero.addEventListener('click',()=>op(0));tap(btn('Message'),()=>need('contact')||say('This opens WhatsApp.'));tap(btn('Call'),()=>need('contact')||say('This starts a phone call.'))}
  if(n=='Gallery'){const p=CAT[GAL.k].pics,g=N(mod,'Gallery image'),th=all('[data-name=Thumbnail]'),pv=N(mod,'Previous'),nx=N(mod,'Next'),set=(i,d)=>{if(i<0||i>=p.length)return;GAL.i=i;g.style.background=img(p[i][0]);g.setAttribute('role','img');g.setAttribute('aria-label',p[i][1]);N(mod,'Position').textContent=(i+1)+' of '+p.length;N(mod,'Caption').textContent=p[i][1];N(mod,'Image note').textContent=/amb|gui/.test(p[i][0])?'Sample photo':'Placeholder image, not a real photo';th.forEach((t,j)=>{t.style.boxShadow=j==i?'0 0 0 3px #FAFAF6,0 0 0 6px #FF5B37':'none';t.setAttribute('aria-current',j==i)});for(const[b,off]of[[pv,i==0],[nx,i==p.length-1]]){b.setAttribute('aria-disabled',off);b.style.opacity=off?.35:1}if(d)g.animate(calm()?[{opacity:.3},{opacity:1}]:[{opacity:.4,transform:`translateX(${d*28}px)`},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'})};
   tap(pv,()=>set(GAL.i-1,-1),'Previous image');tap(nx,()=>set(GAL.i+1,1),'Next image');th.forEach((t,i)=>tap(t,()=>set(i,Math.sign(i-GAL.i)),p[i][1]));N(mod,'Position').setAttribute('aria-live','polite');s.addEventListener('keydown',e=>{if(e.key=='ArrowLeft')set(GAL.i-1,-1);if(e.key=='ArrowRight')set(GAL.i+1,1);if(e.key=='Escape')back()});let x0=null;g.style.touchAction='pan-y';g.addEventListener('pointerdown',e=>x0=e.clientX);g.addEventListener('pointerup',e=>{if(x0!==null&&Math.abs(e.clientX-x0)>36){const d=e.clientX<x0?1:-1;set(GAL.i+d,d)}x0=null});set(GAL.i)}
- if(/^Enquiry_Form/.test(n)){const c=CAT[keyOf(n)],tg=all('[data-name=Tag]');tg.forEach(t=>tap(t,()=>tg.forEach(x=>{const on=x===t;x.style.background=on?'#FFF3EC':'#fff';x.style.borderColor=on?'#FF5B37':'#7A756E';x.setAttribute('aria-pressed',on)}),norm(t.textContent)));const b=btn('Send enquiry');tap(b,()=>{const a=numOf(val('How much space'));if(!a)return fieldErr('How much space','Enter how much space you need.');if(a>c.v)return fieldErr('How much space','Only '+sz(c.v)+' is free. Enter '+c.v.toLocaleString('en-US')+' or less.');spin(b,ACT['~enq'])})}
+ if(/^Enquiry_Form/.test(n)){const c=CAT[keyOf(n)],tg=all('[data-name=Tag]');tg.forEach(t=>tap(t,()=>tg.forEach(x=>{const on=x===t;x.style.background=on?'#FFF3EC':'#fff';x.style.borderColor=on?'#FF5B37':'#7A756E';x.setAttribute('aria-pressed',on)}),norm(t.textContent)));enqWire(mod,keyOf(n),btn('Send enquiry'),tg)}
+ if(n=='My_Enquiries')enqActions(mod);
  // partner
  if(n=='Home_First_Time')all('[data-name=Category]').forEach(c=>{const t=norm(c.querySelector('b').textContent);tap(c,()=>{St.p.d={...draft0(),type:t,name:'Ambattur '+t,photos:t=='Warehouse'?['amb','dock','warehouse']:[X.types[t][2],'dock','power']};go('Listing_Basic_Info')},'List a '+t.toLowerCase()+' space')});
  if(/^Listing_Basic_Info/.test(n)){const tl=all('[data-type]'),sync=()=>{const d=draft(),t=tl.find(x=>N(x,'Radio').style.borderWidth=='7px')?.dataset.type||d.type,v=val('Listing name');if(t!=d.type){d.photos=t=='Warehouse'?['amb','dock','warehouse']:[X.types[t][2],'dock','power']}d.type=t;d.name=v;return v};tap(btn('Continue'),()=>sync()?go('Listing_Location'):fieldErr('Listing name','Give your space a name, like Ambattur Warehouse.'));more.sync=sync}
@@ -268,7 +319,7 @@ const apply=(s,n)=>{const id=s.id,t=St[A],u=U[A];
   const cnt={Saved:t.saved.length,Enquiries:Object.keys(t.enq).length,Visits:Object.keys(t.vis).length};segs(s,cnt);
   if(id=='Activity_Empty'){const w={Saved_Spaces:['Saved','No saved spaces yet','Tap the heart on a space to keep it here.'],My_Enquiries:['Enquiries'],My_Visits:['Visits','No visits yet','Ask for a visit from any space you like.']}[n];if(w){s.querySelectorAll('.sg span').forEach(e=>e.classList.toggle('on',norm(e.textContent).split(' ·')[0]==w[0]));if(w[1]){const b=s.querySelector('[data-name="Empty state"]');b.querySelector('h1').textContent=w[1];b.querySelector('h1').nextElementSibling.textContent=w[2]}}}
   if(id=='Saved_Spaces')s.querySelectorAll('[data-name="Space row"]').forEach(c=>{if(!t.saved.includes(norm(c.querySelector('h3').textContent)[0]))c.remove()});
-  if(id=='My_Enquiries')s.querySelectorAll('[data-name="Feed item"]').forEach(c=>{const k=norm(c.querySelector('b').textContent)[0],e=t.enq[k];if(!e)return c.remove();c.querySelector('.bd').outerHTML={wait:badge('warn','Waiting for reply'),booked:badge('ok','Visit booked'),asked:badge('warn','Visit requested'),replied:badge('info','Replied')}[e.b];const l=c.querySelector('.sm');l.textContent=(e.b=='replied'?'':'Sent to ')+CAT[k].b+' · '+e.d});
+  if(id=='My_Enquiries')s.querySelectorAll('[data-name="Feed item"]').forEach(c=>{const k=norm(c.querySelector('b').textContent)[0],e=t.enq[k];if(!e)return c.remove();c.querySelector('.bd').outerHTML={wait:badge('warn','Waiting for reply'),booked:badge('ok','Visit booked'),asked:badge('warn','Visit requested'),replied:badge('info','Replied'),cancelled:badge('mut','Cancelled')}[e.b];const l=c.querySelector('.sm');l.textContent=(e.b=='replied'?'':'Sent to ')+CAT[k].b+' · '+e.d});
   if(id=='My_Visits'){const al=s.querySelector('[data-name=Alert]');if(t.flash){swap(al,'Arjun',WHO[t.flash]);t.flash=''}else al.remove();
    s.querySelectorAll('[data-name="Feed item"]').forEach(c=>{const k=norm(c.querySelector('b').textContent)[0],v=t.vis[k];if(!v)return c.remove();c.querySelector('.sm').textContent=v.t;if(v.s!='sug'){c.querySelector('.bd').outerHTML=v.s=='conf'?badge('ok','Confirmed'):badge('warn','Requested');const a=find(c,'.b','Accept');if(a)a.parentElement.remove()}})}
   if(/^Visit_Details/.test(id)){const v=t.vis[keyOf(id)];if(v)s.querySelector('h1').textContent=v.t}
@@ -309,7 +360,7 @@ const ACT={
  '~guest':()=>{signIn('s','guest');hist=[];show('Home_Main','fa')},
  '~out':()=>{forget();signIn(A,'guest');pend=null;hist=[];show(welcomeOf(),'fa');say('You’re logged out.')},
  '~saved':()=>{hist=hist.filter(x=>!/Reset_/.test(x));show(A=='s'?'Reset_Done':'Partner_Reset_Done','fa')},
- '~enq':e=>{const n=cur,k=keyOf(n);St.s.enq[k]={b:St.s.enq[k]?.b=='booked'?'booked':'wait',d:'Today'};hist=hist.filter(x=>!/Enquiry_Form/.test(x));show('Enquiry_Success'+KEY[k],'fa')},
+ '~enq':e=>{const n=cur,k=keyOf(n);St.s.enq[k]={...(EQ||{}),b:St.s.enq[k]?.b=='booked'?'booked':'wait',d:'Today'};EQ=null;hist=hist.filter(x=>!/Enquiry_Form/.test(x));show('Enquiry_Success'+KEY[k],'fa')},
  '~req':e=>{const k=keyOf(cur),t=ACT.when;St.s.vis[k]={s:'req',t};if(St.s.enq[k])St.s.enq[k].b='asked';St.s.flash=k;go('My_Visits')},
  '~cancelv':()=>{const k=keyOf(cur);delete St.s.vis[k];if(St.s.enq[k])St.s.enq[k].b='replied';go('My_Visits');say('Visit cancelled. '+WHO[k]+' has been told.')},
  '~accept':()=>{St.s.vis.R.s='conf';if(St.s.enq.R)St.s.enq.R.b='booked';show('My_Visits','');say('Visit confirmed for '+St.s.vis.R.t+'.')},

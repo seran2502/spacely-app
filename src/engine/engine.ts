@@ -67,6 +67,22 @@ const setText=(s,l,v)=>{const w=[...s.querySelectorAll('[data-name=Input]')].fin
 const draft0=()=>({type:'Warehouse',name:'Ambattur Warehouse',rent:20000,area:2000,photos:['amb','dock','warehouse']});
 const draft=()=>St.p.d||(St.p.d=draft0());
 const paintDraft=(s,d)=>{swap(s,'Ambattur Warehouse',d.name);swap(s,'20,000',d.rent.toLocaleString('en-US'));if(d.area!=2000)swap(s,'2,000',d.area.toLocaleString('en-US'));const k=d.photos[0]||'floor';s.querySelectorAll('[data-img=amb]').forEach(e=>e.style.background=img(k));const h=N(s,'Hero');if(h)h.style.background=img(k);if(d.type!='Warehouse')s.querySelectorAll('.bd').forEach(b=>{if(norm(b.textContent)=='Warehouse')b.lastElementChild.textContent=d.type})};
+// v27 "Pick by size": one card with Small / Medium / Large. The room grows against a 20 ft truck (1 grid square = 5 ft),
+// with rough pallet and truckload estimates and a live count of matching spaces.
+const SIZES=[{t:'Small',f:{cap:1000},w:80,h:50,ft:'40 × 25',a:'1,000',u:'sq. ft. or less',pl:'40',tr:'4',pu:'pallets',tu:'truckloads'},
+ {t:'Medium',f:{area:1000,cap:2500},w:124,h:80,ft:'62 × 40',a:'1,000–2,500',u:'sq. ft.',pl:'40–100',tr:'4–10',pu:'pallets',tu:'truckloads'},
+ {t:'Large',f:{area:2500},w:180,h:112,ft:'90 × 56',a:'2,500+',u:'sq. ft. or more',pl:'100+',tr:'10+',pu:'pallets',tu:'truckloads'}];
+let SZ=0;
+const sizePick=mod=>{const w=N(mod,'Size picker');if(!w)return;const o=[...w.querySelectorAll('[data-name="Size option"]')],go=N(w,'Size go'),room=N(w,'Room');
+ N(w,'Size options').setAttribute('role','radiogroup');N(w,'Size options').setAttribute('aria-label','Space size');
+ const paint=(i,anim)=>{SZ=i;const z=SIZES[i],n=hits({...F0(),...z.f}).length;
+  o.forEach((e,j)=>{e.classList.toggle('on',j==i);e.setAttribute('aria-checked',j==i)});
+  if(!anim)room.style.transition='none';room.style.width=z.w+'px';room.style.height=z.h+'px';if(!anim){room.offsetWidth;room.style.transition=''}
+  N(w,'Room size').textContent='About '+z.ft+' ft';
+  [['Area',z.a],['Pallets',z.pl],['Trucks',z.tr]].forEach(([k,v])=>N(w,k).querySelector('b').textContent=v);N(w,'Area').querySelector('span').textContent=z.u;N(w,'Pallets').querySelector('span').textContent=z.pu;N(w,'Trucks').querySelector('span').textContent=z.tu;
+  go.querySelector('span').textContent=n?'Show '+spaces(n):'See all spaces';go.setAttribute('aria-label',(n?'Show '+spaces(n):'See all spaces')+', '+z.t.toLowerCase())};
+ o.forEach((e,i)=>tap(e,()=>paint(i,1),SIZES[i].t+', '+SIZES[i].a+' '+SIZES[i].u,'radio'));
+ tap(go,()=>{const z=SIZES[SZ];search(hits({...F0(),...z.f}).length?z.f:{})});paint(SZ,0)};
 // ---------------- fill a page with live content, before it is laid out
 const adapt=(s,n)=>{const id=s.id;
  if(A=='s'){
@@ -101,7 +117,7 @@ const more=(s,mod,n)=>{const all=q=>[...mod.querySelectorAll(q)],btn=t=>all('.b'
  all('[data-name=Scroller]').forEach(e=>e.classList.add('hs'));
  if(n=='Welcome_Screen')all('[data-type]').forEach(e=>tap(e,()=>{const t=e.dataset.type=='Shed'?'Industrial shed':e.dataset.type;signIn('s','guest');hist=[];req='Home_Main';search({type:t})},'Browse '+e.dataset.type.toLowerCase()+' spaces'));
  if(/^Home_(Main|Guest)$/.test(n)){all('[data-name=Category]').forEach(c=>{const t=norm(c.querySelector('b').textContent);tap(c,()=>search({type:t}),t+', '+norm(c.querySelector('.sm').textContent))});tap(lnk('See all'),()=>search({}),'See all spaces');
-  all('[data-name="Size card"]').forEach((c,i)=>tap(c,()=>search([{cap:1000},{area:1000,cap:2500},{area:2500}][i]),norm(c.textContent)+' sq. ft.'));const x=N(mod,'Next up');if(x)tap(x,()=>go(x.dataset.s=='conf'?'Visit_Details'+KEY[x.dataset.k]:'My_Visits'),norm(x.textContent))
+  sizePick(mod);const x=N(mod,'Next up');if(x)tap(x,()=>go(x.dataset.s=='conf'?'Visit_Details'+KEY[x.dataset.k]:'My_Visits'),norm(x.textContent))
   const p=lnk('Ambattur, Chennai');tap(p.parentElement,()=>search({place:'Ambattur'}),'Spaces in Ambattur')}
  if(/Search_Results|No_Results/.test(n)){const redo=f=>{F={...F,...f};scr.sSearch_Results=0;const k=hits(F).length;show(k?'Search_Results':'No_Results','fa');say(k?spaces(k)+' found.':'No spaces match.')};const ch=N(mod,'Applied filters'),cs=chips(F);
   if(ch){[...ch.querySelectorAll('[data-name=Tag]')].forEach((t,i)=>tap(t,()=>redo(cs[i][1]),'Remove filter: '+cs[i][0]));tap(lnk('Clear all'),()=>redo(F0()),'Clear all filters')}
@@ -328,10 +344,12 @@ const fit=s=>{if(/Modal/.test([...s.children].map(c=>c.dataset.name).join()))ret
  ft.style.cssText+=';position:absolute;left:0;bottom:0;width:393px;margin:0;z-index:3';
  bar.style.cssText='position:absolute;left:0;top:0;width:393px;z-index:2;background:'+(wv?'#FFE1D3':'#FAFAF6');pin.forEach(e=>bar.appendChild(e));
  const top=wv?0:ph;if(wv){const g=document.createElement('div');g.style.cssText='height:'+ph+'px;flex:none';sc.prepend(g)}
- sc.style.top=top+'px';sc.style.height=HH-fh-top+'px';if(wv)sc.style.isolation='isolate';if(!ft.dataset.name||1)s.append(sc);
+ const fl=ft.classList.contains('nv');sc.style.top=top+'px';sc.style.height=HH-(fl?0:fh)-top+'px';if(wv)sc.style.isolation='isolate';if(!ft.dataset.name||1)s.append(sc);
  if(photo){bar.innerHTML='';const c=st.cloneNode(true);c.innerHTML=c.innerHTML.replaceAll('#FFFFFF','#0D1116');c.querySelectorAll('b').forEach(b=>b.style.color='#0D1116');const h=document.createElement('div');h.style.cssText='height:52px;display:flex;align-items:center;padding:0 16px;gap:8px';const b=s.querySelector('.ib').cloneNode(true),t=document.createElement('h3');t.textContent=s.querySelector('h1').textContent;t.style.cssText='flex:1;text-align:center;padding-right:52px';h.append(b,t);bar.append(c,h);bar.hidden=true;sc.addEventListener('scroll',()=>{bar.hidden=sc.scrollTop<220})}
  if(bar.children.length)s.append(bar);s.append(ft);if(hi){hi.style.zIndex=4;s.append(hi)}
- const blank=sc.querySelector(':scope>[data-name="Empty state"]');if(blank)blank.style.minHeight=(HH-fh-top-[...sc.children].filter(x=>x!==blank&&x!==wv).reduce((a,e)=>a+e.offsetHeight,0))+'px'};
+ const blank=sc.querySelector(':scope>[data-name="Empty state"]');if(blank)blank.style.minHeight=(HH-fh-top-[...sc.children].filter(x=>x!==blank&&x!==wv).reduce((a,e)=>a+e.offsetHeight,0))+'px';
+ // v27: the tab bar floats over the content, so the list scrolls behind it and ends with room to clear it
+ if(fl){const g=document.createElement('div');g.dataset.name='Nav spacer';g.style.cssText='height:'+fh+'px;flex:none';sc.append(g)}};
 const svgOf=e=>e.querySelector('svg')?.innerHTML||'';
 const wire=s=>{const n=s.id,mod=s.querySelector(':scope>[data-name=Modal]')&&/Cancel|Log_Out|Login_Prompt|Sort_Sheet/.test(n)?s.querySelector(':scope>[data-name=Modal]'):s;
  if(mod!==s){s.querySelectorAll(':scope>div:not([data-name=Modal])').forEach(e=>e.inert=true);tap([...s.children].find(e=>e.style.background.includes('rgba')),back,'Close');mod.setAttribute('role','dialog');mod.setAttribute('aria-modal','true');mod.setAttribute('aria-label',norm(mod.querySelector('h1').textContent));s.addEventListener('keydown',e=>{if(e.key=='Escape'){e.preventDefault();return back()}if(e.key!='Tab')return;const f=[...mod.querySelectorAll('[tabindex="0"],input')],i=f.indexOf(document.activeElement),n=e.shiftKey?i<=0?f.length-1:i-1:i>=f.length-1?0:i+1;e.preventDefault();f[n]?.focus()})}
